@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useSide } from '../contexts/SideContext'
 import { IconGallery, IconGrid, IconLogout } from './Icons'
 import { cn } from '../lib/utils'
+import { haptic } from '../lib/haptics'
 
 export function TopBar() {
   const { user, signOut } = useAuth()
@@ -24,7 +25,7 @@ export function TopBar() {
       }}
     >
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <Link to="/" className="group flex items-baseline gap-2">
+        <Link to="/" onClick={() => haptic('light')} className="group flex items-baseline gap-2">
           <span
             className="font-serif text-3xl leading-none tracking-tight sm:text-[34px]"
             style={{ color: 'var(--fg)' }}
@@ -43,29 +44,39 @@ export function TopBar() {
           <NavLink
             to="/"
             end
+            onClick={() => haptic('light')}
             className={({ isActive }) =>
               cn(
-                'inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm transition',
-                isActive ? 'text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'
+                'inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm transition-all duration-200 active:scale-[0.96]',
+                isActive ? 'font-medium text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'
               )
             }
             style={({ isActive }) => (isActive ? { background: 'var(--accent-soft)' } : undefined)}
           >
-            <IconGrid size={17} />
-            <span className="hidden sm:inline">Carnet</span>
+            {({ isActive }) => (
+              <>
+                <IconGrid size={17} filled={isActive} />
+                <span className="hidden sm:inline">Carnet</span>
+              </>
+            )}
           </NavLink>
           <NavLink
             to="/galerie"
+            onClick={() => haptic('light')}
             className={({ isActive }) =>
               cn(
-                'inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm transition',
-                isActive ? 'text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'
+                'inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm transition-all duration-200 active:scale-[0.96]',
+                isActive ? 'font-medium text-[var(--fg)]' : 'text-[var(--muted)] hover:text-[var(--fg)]'
               )
             }
             style={({ isActive }) => (isActive ? { background: 'var(--accent-soft)' } : undefined)}
           >
-            <IconGallery size={17} />
-            <span className="hidden sm:inline">Galerie</span>
+            {({ isActive }) => (
+              <>
+                <IconGallery size={17} filled={isActive} />
+                <span className="hidden sm:inline">Galerie</span>
+              </>
+            )}
           </NavLink>
 
           <div className="mx-1 hidden h-5 w-px sm:block" style={{ background: 'var(--border)' }} />
@@ -89,8 +100,11 @@ export function TopBar() {
             </div>
             <button
               type="button"
-              onClick={() => signOut()}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/5"
+              onClick={() => {
+                haptic('light')
+                signOut()
+              }}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/5 active:scale-[0.95]"
               style={{ color: 'var(--muted)' }}
               aria-label="Se déconnecter"
               title="Se déconnecter"
@@ -111,7 +125,6 @@ export function TopBar() {
           opacity: 0.7,
         }}
       />
-      {/* Keep location in dependency-like usage to avoid lint confusion (no-op) */}
       <span className="sr-only">{location.pathname}</span>
     </header>
   )

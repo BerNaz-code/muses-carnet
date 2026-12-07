@@ -84,7 +84,7 @@ body::before {
     color: var(--muted);
   }
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition active:scale-[0.98] disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition-all duration-200 active:scale-[0.96] disabled:opacity-50;
     background: var(--accent);
     color: #1a1215;
   }
@@ -93,9 +93,10 @@ body::before {
   }
   .btn-primary:hover:not(:disabled) {
     filter: brightness(1.06);
+    transform: translateY(-1px);
   }
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm transition;
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm transition-all duration-200 active:scale-[0.97];
     color: var(--muted);
     border: 1px solid var(--border);
     background: transparent;
@@ -173,9 +174,74 @@ body::before {
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(24px); }
+  from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .slide-up {
-  animation: slideUp 0.3s ease both;
+  animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.pop-in {
+  animation: popIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+.float-slow {
+  animation: floatSlow 4.2s ease-in-out infinite;
+}
+
+@keyframes checkDraw {
+  from {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dasharray: 24;
+    stroke-dashoffset: 0;
+  }
+}
+.check-draw {
+  animation: checkDraw 0.35s ease-out both;
+}
+
+@keyframes toastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+.toast-progress {
+  animation-name: toastProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-up,
+  .fade-in,
+  .slide-up,
+  .pop-in,
+  .float-slow,
+  .check-draw {
+    animation: none !important;
+  }
 }

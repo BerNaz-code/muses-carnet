@@ -1,9 +1,9 @@
 import type { SVGProps } from 'react'
 
-type IconProps = SVGProps<SVGSVGElement> & { size?: number }
+type IconProps = SVGProps<SVGSVGElement> & { size?: number; filled?: boolean }
 
 function base(props: IconProps, children: React.ReactNode) {
-  const { size = 20, ...rest } = props
+  const { size = 20, filled: _filled, ...rest } = props
   return (
     <svg
       width={size}
@@ -95,18 +95,26 @@ export const IconCamera = (p: IconProps) =>
 export const IconGrid = (p: IconProps) =>
   base(p, (
     <>
-      <rect x="3" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="3" width="7" height="7" rx="1" />
-      <rect x="14" y="14" width="7" height="7" rx="1" />
-      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="3" y="3" width="7" height="7" rx="1.5" fill={p.filled ? 'currentColor' : 'none'} />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" fill={p.filled ? 'currentColor' : 'none'} />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" fill={p.filled ? 'currentColor' : 'none'} />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" fill={p.filled ? 'currentColor' : 'none'} />
     </>
   ))
 
 export const IconGallery = (p: IconProps) =>
   base(p, (
     <>
-      <rect x="3" y="3" width="18" height="18" rx="2" />
-      <circle cx="8.5" cy="8.5" r="1.5" />
+      <rect
+        x="3"
+        y="3"
+        width="18"
+        height="18"
+        rx="2.5"
+        fill={p.filled ? 'currentColor' : 'none'}
+        fillOpacity={p.filled ? 0.22 : 0}
+      />
+      <circle cx="8.5" cy="8.5" r="1.5" fill={p.filled ? 'currentColor' : 'none'} />
       <path d="m21 15-5-5L5 21" />
     </>
   ))
@@ -120,11 +128,39 @@ export const IconUser = (p: IconProps) =>
   ))
 
 export const IconFilter = (p: IconProps) =>
-  base(p, (
-    <path d="M3 5h18M6 12h12M9 19h6" />
-  ))
+  base(p, <path d="M3 5h18M6 12h12M9 19h6" />)
 
 export const IconSparkle = (p: IconProps) =>
+  base(p, <path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />)
+
+export const IconCheck = (p: IconProps) =>
+  base(p, <path d="m5 13 4 4L19 7" className="check-draw" />)
+
+export const IconUndo = (p: IconProps) =>
   base(p, (
-    <path d="m12 3 1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Z" />
+    <>
+      <path d="M3 7v6h6" />
+      <path d="M21 17a9 9 0 0 0-15-6.7L3 13" />
+    </>
+  ))
+
+export const IconWifiOff = (p: IconProps) =>
+  base(p, (
+    <>
+      <path d="M2 2l20 20" />
+      <path d="M8.5 16.5a5 5 0 0 1 7 0" />
+      <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+      <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+      <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+      <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+      <circle cx="12" cy="20" r="1" fill="currentColor" />
+    </>
+  ))
+
+export const IconRefresh = (p: IconProps) =>
+  base(p, (
+    <>
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </>
   ))

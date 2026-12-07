@@ -6,6 +6,7 @@ import { HomePage } from './pages/HomePage'
 import { GalleryPage } from './pages/GalleryPage'
 import { TopBar } from './components/TopBar'
 import { SideToggle } from './components/SideToggle'
+import { OfflineBanner } from './components/OfflineBanner'
 
 function LoadingScreen() {
   return (
@@ -23,6 +24,7 @@ function AuthedApp() {
     <SideProvider>
       <div className="min-h-screen" style={{ background: 'var(--bg)', color: 'var(--fg)' }}>
         <TopBar />
+        <OfflineBanner />
         <main>
           <Routes>
             <Route path="/" element={<HomePage />} />

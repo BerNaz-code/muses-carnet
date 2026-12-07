@@ -1,17 +1,22 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAllMuses } from '../hooks/useMuses'
 import { useSide } from '../contexts/SideContext'
 import { useSignedUrls } from '../hooks/useSignedUrls'
 import type { MuseWithPhotos, Side } from '../lib/types'
 import { Lightbox } from '../components/Lightbox'
+import { MuseMascot } from '../components/MuseMascot'
+import { ErrorState } from '../components/ErrorState'
+import { IconPlus } from '../components/Icons'
 import { cn } from '../lib/utils'
+import { haptic } from '../lib/haptics'
 
 interface GalleryItem {
   key: string
   muse: MuseWithPhotos
   path: string
   extraCount: number
-  initialIndex: number // index within the muse's photo list for the lightbox
+  initialIndex: number
 }
 
 function GalleryTile({
@@ -27,7 +32,10 @@ function GalleryTile({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={() => {
+        haptic('light')
+        onOpen()
+      }}
       className="masonry-item group relative block w-full overflow-hidden rounded-[4px] focus:outline-none focus-visible:ring-2"
       style={{
         background: 'rgba(255,255,255,0.04)',
@@ -50,10 +58,8 @@ function GalleryTile({
       ) : (
         <div className="aspect-[3/4] w-full animate-pulse" style={{ background: 'rgba(255,255,255,0.06)' }} />
       )}
-      {/* hover veil */}
       <div className="pointer-events-none absolute inset-0 bg-black/0 transition duration-300 group-hover:bg-black/10" />
 
-      {/* extra count badge (only on the main/cover tile of a muse that has extras) */}
       {item.extraCount > 0 && item.initialIndex === 0 && (
         <span
           className="absolute right-1.5 top-1.5 inline-flex min-w-[22px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white shadow"
@@ -64,7 +70,6 @@ function GalleryTile({
         </span>
       )}
 
-      {/* side accent dot */}
       <span
         className="absolute bottom-1.5 left-1.5 h-1.5 w-1.5 rounded-full opacity-70"
         style={{ background: item.muse.side === 'femme' ? '#e8b4c0' : '#9bb8d6' }}
@@ -75,7 +80,7 @@ function GalleryTile({
 
 export function GalleryPage() {
   const { muses, loading, error, refetch } = useAllMuses()
-  const { side, setSide } = useSide()
+  const { setSide } = useSide()
   const [filterSide, setFilterSide] = useState<'all' | Side>('all')
   const [lightbox, setLightbox] = useState<{ muse: MuseWithPhotos; index: number } | null>(null)
 
@@ -116,6 +121,7 @@ export function GalleryPage() {
   }, [muses])
 
   const setFilter = (v: 'all' | Side) => {
+    haptic('light')
     setFilterSide(v)
     if (v !== 'all') setSide(v)
   }
@@ -146,7 +152,7 @@ export function GalleryPage() {
                 key={opt.value}
                 type="button"
                 onClick={() => setFilter(opt.value)}
-                className="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
+                className="rounded-full px-3.5 py-1.5 text-xs font-medium transition active:scale-[0.96]"
                 style={{
                   background: active ? 'var(--accent-soft)' : 'transparent',
                   color: active ? 'var(--fg)' : 'var(--muted)',
@@ -170,20 +176,27 @@ export function GalleryPage() {
           ))}
         </div>
       ) : error ? (
-        <div className="mx-2 rounded-2xl border p-6 text-sm" style={{ borderColor: 'rgba(240,120,120,0.35)', color: '#f2b6b6', background: 'rgba(240,120,120,0.06)' }}>
-          <p className="font-medium">Impossible de charger la galerie.</p>
-          <p className="mt-1 opacity-90">{error}</p>
-          <button type="button" onClick={refetch} className="btn-ghost mt-4">Réessayer</button>
+        <div className="mx-2">
+          <ErrorState
+            title="Impossible de charger la galerie"
+            detail={error}
+            onRetry={refetch}
+          />
         </div>
       ) : items.length === 0 ? (
         <div
-          className="mx-2 flex flex-col items-center justify-center rounded-3xl border px-6 py-16 text-center"
+          className="fade-up mx-2 flex flex-col items-center justify-center rounded-3xl border px-6 py-16 text-center"
           style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--bg-elev) 55%, transparent)' }}
         >
-          <p className="font-serif text-3xl" style={{ color: 'var(--fg)' }}>Aucune image</p>
+          <MuseMascot variant="empty" />
+          <p className="font-serif text-3xl" style={{ color: 'var(--fg)' }}>Ta galerie est encore vide</p>
           <p className="mt-2 max-w-sm text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
             Ajoute des photos à tes fiches depuis le carnet, elles apparaîtront ici automatiquement.
           </p>
+          <Link to="/" className="btn-primary mt-6">
+            <IconPlus size={17} />
+            <span>Ouvrir le carnet</span>
+          </Link>
         </div>
       ) : (
         <div className="masonry px-1">

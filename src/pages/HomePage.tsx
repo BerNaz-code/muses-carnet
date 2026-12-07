@@ -1,14 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { useSide } from '../contexts/SideContext'
 import { useMuses, type MuseInput } from '../hooks/useMuses'
 import type { MuseWithPhotos, Mood } from '../lib/types'
-import { MOOD_META } from '../lib/types'
 import { MuseCard } from '../components/MuseCard'
 import { MuseEditor } from '../components/MuseEditor'
+import { MuseMascot } from '../components/MuseMascot'
+import { ErrorState } from '../components/ErrorState'
+import { Toast, type ToastData } from '../components/Toast'
 import { IconPlus, IconSearch, IconFilter } from '../components/Icons'
 import { normalize, moodRank, countryName } from '../lib/utils'
 import { uploadMuseImage } from '../lib/storage'
+import { haptic } from '../lib/haptics'
 
 type SortKey = 'recent' | 'alpha' | 'mood'
 
@@ -18,6 +21,8 @@ const MOOD_FILTERS: Array<{ value: '' | Mood; label: string }> = [
   { value: 'like', label: '😍 Like' },
   { value: 'meh', label: '😐 Meh' },
 ]
+
+const UNDO_DELAY_MS = 5000
 
 export function HomePage() {
   const { user } = useAuth()
@@ -35,35 +40,60 @@ export function HomePage() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<MuseWithPhotos | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<Set<string>>(() => new Set())
+  const [toast, setToast] = useState<ToastData | null>(null)
+
+  const toastTimerRef = useRef<number | null>(null)
+  const deleteTimersRef = useRef<Map<string, number>>(new Map())
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+      deleteTimersRef.current.forEach((timer) => window.clearTimeout(timer))
+      deleteTimersRef.current.clear()
+    }
+  }, [])
+
+  const showToast = (next: Omit<ToastData, 'id'>) => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current)
+    const durationMs = next.durationMs ?? 2800
+    setToast({ ...next, id: Date.now(), durationMs })
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null)
+    }, durationMs)
+  }
+
+  const visibleMuses = useMemo(
+    () => muses.filter((m) => !pendingDeleteIds.has(m.id)),
+    [muses, pendingDeleteIds]
+  )
 
   const editing = useMemo(
-    () => (editingId ? muses.find((m) => m.id === editingId) ?? null : null),
-    [muses, editingId]
+    () => (editingId ? visibleMuses.find((m) => m.id === editingId) ?? null : null),
+    [visibleMuses, editingId]
   )
 
   const categories = useMemo(() => {
     const set = new Set<string>()
-    muses.forEach((m) => {
+    visibleMuses.forEach((m) => {
       if (m.category?.trim()) set.add(m.category.trim())
     })
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'fr'))
-  }, [muses])
+  }, [visibleMuses])
 
   const countries = useMemo(() => {
     const set = new Set<string>()
-    muses.forEach((m) => {
+    visibleMuses.forEach((m) => {
       if (m.country) set.add(m.country)
     })
     return Array.from(set)
       .map((code) => ({ code, name: countryName(code) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
-  }, [muses])
+  }, [visibleMuses])
 
   const filtered = useMemo(() => {
     const q = normalize(query.trim())
-    let list = muses.filter((m) => {
+    let list = visibleMuses.filter((m) => {
       if (categoryFilter && (m.category || '') !== categoryFilter) return false
       if (countryFilter && (m.country || '') !== countryFilter) return false
       if (moodFilter && m.mood !== moodFilter) return false
@@ -83,19 +113,29 @@ export function HomePage() {
         if (d !== 0) return d
         return a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' })
       }
-      // recent
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     })
     return list
-  }, [muses, query, categoryFilter, countryFilter, moodFilter, sort])
+  }, [visibleMuses, query, categoryFilter, countryFilter, moodFilter, sort])
 
   const activeFilterCount = [categoryFilter, countryFilter, moodFilter].filter(Boolean).length
+  const hasSearchOrFilters = activeFilterCount > 0 || query.trim().length > 0
+
+  const resetAllFilters = () => {
+    haptic('light')
+    setQuery('')
+    setCategoryFilter('')
+    setCountryFilter('')
+    setMoodFilter('')
+  }
 
   const openCreate = () => {
+    haptic('light')
     setEditingId(null)
     setEditorOpen(true)
   }
   const openEdit = (m: MuseWithPhotos) => {
+    haptic('light')
     setEditingId(m.id)
     setEditorOpen(true)
   }
@@ -103,10 +143,10 @@ export function HomePage() {
   const handleSave = async (input: MuseInput, pendingExtraFiles: File[]) => {
     if (editing) {
       await updateMuse(editing.id, input)
-      setNotice('Fiche mise à jour.')
+      haptic('success')
+      showToast({ message: `« ${input.name} » mise à jour.` })
     } else {
       const created = await createMuse(input)
-      // upload pending extras now that we have the muse id
       if (pendingExtraFiles.length > 0 && user) {
         const paths: string[] = []
         for (const file of pendingExtraFiles) {
@@ -115,9 +155,9 @@ export function HomePage() {
         }
         await addExtraPhotos(created.id, paths)
       }
-      setNotice('Fiche ajoutée.')
+      haptic('success')
+      showToast({ message: `« ${input.name} » ajoutée au carnet.` })
     }
-    window.setTimeout(() => setNotice(null), 2200)
   }
 
   const handleAddExtraPhotos = async (museId: string, files: File[]) => {
@@ -128,24 +168,60 @@ export function HomePage() {
       paths.push(path)
     }
     await addExtraPhotos(museId, paths)
+    haptic('success')
   }
 
   const handleRemoveExtraPhoto = async (photo: { id: string; image_path: string }) => {
-    // minimal shape needed by the hook
     await removeExtraPhoto(photo as any)
+    haptic('light')
   }
 
-  const handleDelete = async () => {
+  const handleDelete = () => {
     if (!confirmDelete) return
-    setDeleting(true)
-    try {
-      await deleteMuse(confirmDelete)
-      setConfirmDelete(null)
-      setNotice('Fiche supprimée.')
-      window.setTimeout(() => setNotice(null), 2200)
-    } finally {
-      setDeleting(false)
-    }
+    const target = confirmDelete
+    setConfirmDelete(null)
+    haptic('warning')
+
+    setPendingDeleteIds((prev) => {
+      const next = new Set(prev)
+      next.add(target.id)
+      return next
+    })
+
+    const timerId = window.setTimeout(async () => {
+      deleteTimersRef.current.delete(target.id)
+      try {
+        await deleteMuse(target)
+      } finally {
+        setPendingDeleteIds((prev) => {
+          const next = new Set(prev)
+          next.delete(target.id)
+          return next
+        })
+      }
+    }, UNDO_DELAY_MS)
+
+    deleteTimersRef.current.set(target.id, timerId)
+
+    showToast({
+      message: `« ${target.name} » supprimée.`,
+      durationMs: UNDO_DELAY_MS,
+      actionLabel: 'Annuler',
+      onAction: () => {
+        const activeTimer = deleteTimersRef.current.get(target.id)
+        if (activeTimer) {
+          window.clearTimeout(activeTimer)
+          deleteTimersRef.current.delete(target.id)
+        }
+        setPendingDeleteIds((prev) => {
+          const next = new Set(prev)
+          next.delete(target.id)
+          return next
+        })
+        haptic('light')
+        showToast({ message: `« ${target.name} » restaurée.`, durationMs: 2000 })
+      },
+    })
   }
 
   const sideLabel = side === 'femme' ? 'Femmes' : 'Hommes'
@@ -169,7 +245,9 @@ export function HomePage() {
         </div>
         <div className="flex items-center gap-3">
           <span className="chip">
-            {filtered.length} {filtered.length > 1 ? 'fiches' : 'fiche'}
+            {hasSearchOrFilters
+              ? `${filtered.length} sur ${visibleMuses.length} ${visibleMuses.length > 1 ? 'fiches' : 'fiche'}`
+              : `${visibleMuses.length} ${visibleMuses.length > 1 ? 'fiches' : 'fiche'}`}
           </span>
           <button type="button" onClick={openCreate} className="btn-primary">
             <IconPlus size={17} />
@@ -202,7 +280,10 @@ export function HomePage() {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowFilters((v) => !v)}
+              onClick={() => {
+                haptic('light')
+                setShowFilters((v) => !v)
+              }}
               className="btn-ghost !px-3"
               aria-expanded={showFilters}
               aria-controls="filters-panel"
@@ -222,7 +303,10 @@ export function HomePage() {
               <select
                 className="input-field !w-auto appearance-none pr-8"
                 value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
+                onChange={(e) => {
+                  haptic('light')
+                  setSort(e.target.value as SortKey)
+                }}
                 aria-label="Trier par"
               >
                 <option value="recent">Récents</option>
@@ -235,7 +319,7 @@ export function HomePage() {
         </div>
 
         {showFilters && (
-          <div id="filters-panel" className="mt-3 grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-3" style={{ borderColor: 'var(--border)' }}>
+          <div id="filters-panel" className="slide-up mt-3 grid grid-cols-1 gap-3 border-t pt-3 sm:grid-cols-3" style={{ borderColor: 'var(--border)' }}>
             <div>
               <label className="label">Catégorie</label>
               <select className="input-field" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
@@ -269,6 +353,7 @@ export function HomePage() {
                   className="text-xs underline underline-offset-2"
                   style={{ color: 'var(--muted)' }}
                   onClick={() => {
+                    haptic('light')
                     setCategoryFilter('')
                     setCountryFilter('')
                     setMoodFilter('')
@@ -282,15 +367,6 @@ export function HomePage() {
         )}
       </div>
 
-      {notice && (
-        <div
-          className="mb-4 rounded-xl border px-4 py-2.5 text-sm"
-          style={{ borderColor: 'var(--border)', background: 'var(--accent-soft)', color: 'var(--fg)' }}
-        >
-          {notice}
-        </div>
-      )}
-
       {/* Content */}
       {loading ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
@@ -303,34 +379,33 @@ export function HomePage() {
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-2xl border p-6 text-sm" style={{ borderColor: 'rgba(240,120,120,0.35)', color: '#f2b6b6', background: 'rgba(240,120,120,0.06)' }}>
-          <p className="font-medium">Impossible de charger les fiches.</p>
-          <p className="mt-1 opacity-90">{error}</p>
-          <button type="button" onClick={refetch} className="btn-ghost mt-4">Réessayer</button>
-        </div>
+        <ErrorState
+          title="Impossible de charger les fiches"
+          detail={error}
+          onRetry={refetch}
+        />
       ) : filtered.length === 0 ? (
         <div
-          className="flex flex-col items-center justify-center rounded-3xl border px-6 py-16 text-center"
+          className="fade-up flex flex-col items-center justify-center rounded-3xl border px-6 py-16 text-center"
           style={{ borderColor: 'var(--border)', background: 'color-mix(in srgb, var(--bg-elev) 55%, transparent)' }}
         >
-          <div
-            className="mb-4 flex h-14 w-14 items-center justify-center rounded-full"
-            style={{ background: 'var(--accent-soft)', color: 'var(--accent)' }}
-          >
-            <IconPlus size={24} />
-          </div>
+          <MuseMascot variant={visibleMuses.length === 0 ? 'empty' : 'search'} />
           <h2 className="font-serif text-3xl" style={{ color: 'var(--fg)' }}>
-            {muses.length === 0 ? 'Aucune fiche pour l’instant' : 'Aucun résultat'}
+            {visibleMuses.length === 0 ? 'Ton carnet attend sa première muse' : 'Aucune fiche ne correspond'}
           </h2>
           <p className="mt-2 max-w-sm text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
-            {muses.length === 0
-              ? `Ajoute ta première fiche ${side === 'femme' ? 'féminine' : 'masculine'} pour commencer ton carnet.`
-              : 'Essaie d’élargir la recherche ou de retirer un filtre.'}
+            {visibleMuses.length === 0
+              ? `Ajoute ta première fiche ${side === 'femme' ? 'féminine' : 'masculine'} pour donner vie à cet univers.`
+              : 'Essaie un autre mot-clé ou réinitialise tes filtres pour tout revoir.'}
           </p>
-          {muses.length === 0 && (
+          {visibleMuses.length === 0 ? (
             <button type="button" onClick={openCreate} className="btn-primary mt-6">
               <IconPlus size={17} />
               <span>Créer une fiche</span>
+            </button>
+          ) : (
+            <button type="button" onClick={resetAllFilters} className="btn-ghost mt-6">
+              Réinitialiser la recherche
             </button>
           )}
         </div>
@@ -343,6 +418,9 @@ export function HomePage() {
           ))}
         </div>
       )}
+
+      {/* Floating toast with Undo support */}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
 
       {/* Editor */}
       {editorOpen && user && (
@@ -363,27 +441,26 @@ export function HomePage() {
       {/* Delete confirm */}
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-5" role="dialog" aria-modal="true">
-          <div className="absolute inset-0 bg-black/60" onClick={() => !deleting && setConfirmDelete(null)} />
+          <div className="fade-in absolute inset-0 bg-black/60 backdrop-blur-xs" onClick={() => setConfirmDelete(null)} />
           <div
-            className="relative z-10 w-full max-w-sm rounded-2xl border p-6 shadow-soft"
+            className="slide-up relative z-10 w-full max-w-sm rounded-2xl border p-6 shadow-soft"
             style={{ background: 'var(--bg-elev)', borderColor: 'var(--border)' }}
           >
             <h3 className="font-serif text-2xl" style={{ color: 'var(--fg)' }}>Supprimer la fiche</h3>
             <p className="mt-2 text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
-              Supprimer <span style={{ color: 'var(--fg)' }}>{confirmDelete.name}</span> ? Ses photos seront aussi retirées du stockage. Cette action est définitive.
+              Supprimer <span style={{ color: 'var(--fg)' }}>{confirmDelete.name}</span> ? Tu auras 5 secondes pour annuler avant la suppression définitive.
             </p>
             <div className="mt-6 flex items-center justify-end gap-3">
-              <button type="button" className="btn-ghost" onClick={() => setConfirmDelete(null)} disabled={deleting}>
+              <button type="button" className="btn-ghost" onClick={() => setConfirmDelete(null)}>
                 Annuler
               </button>
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={deleting}
-                className="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium text-white transition active:scale-[0.98] disabled:opacity-50"
+                className="inline-flex items-center justify-center rounded-full px-5 py-2.5 text-sm font-medium text-white transition active:scale-[0.96]"
                 style={{ background: '#a14b5c' }}
               >
-                {deleting ? 'Suppression…' : 'Supprimer'}
+                Supprimer
               </button>
             </div>
           </div>
